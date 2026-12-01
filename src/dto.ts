@@ -56,6 +56,10 @@ export interface ReadOutput {
 /** Either free `text` for the extractor, or explicit `structuredMutations`. */
 export interface WriteInput {
   text: string;
+  /**
+   * @deprecated Accepted and ignored, so inputs already in workflow history keep
+   * working: no extraction mode is sent.
+   */
   extractionLogic?: string;
   diffEngine?: boolean;
   structuredMutations?: readonly WriteMutation[];

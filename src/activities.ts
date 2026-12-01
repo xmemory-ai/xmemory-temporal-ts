@@ -109,8 +109,6 @@ function badOptions(message: string): ApplicationFailure {
 }
 
 export function createActivities(holder: InstanceHolder, config: XmemoryConfig): XmemoryActivities {
-  const defaultLogic = config.defaultExtractionLogic ?? 'fast';
-
   /**
    * Client budget for the running activity, from its own deadline. Derived rather
    * than kept as a second worker-side copy, so "the client gives up first" holds
@@ -139,8 +137,9 @@ export function createActivities(holder: InstanceHolder, config: XmemoryConfig):
     return clientTimeoutMs(deadlineMs, config.clientMarginMs);
   };
 
+  // No extraction mode is sent: `input.extractionLogic` and
+  // `config.defaultExtractionLogic` are accepted and ignored.
   const writeOptions = (input: WriteInput, timeoutMs: number) => ({
-    extractionLogic: (input.extractionLogic ?? defaultLogic) as 'fast' | 'deep',
     ...(input.diffEngine !== undefined ? { diffEngine: input.diffEngine } : {}),
     timeoutMs,
   });
@@ -172,7 +171,7 @@ export function createActivities(holder: InstanceHolder, config: XmemoryConfig):
       const payload = requireWritePayload(input);
       try {
         // A structured write carries its own keys, so the server applies it without
-        // running the extractor; text and extractionLogic are moot.
+        // running the extractor; text is moot.
         const result = await withDeadline(
           typeof payload === 'string'
             ? instance.write(payload, writeOptions(input, ms))

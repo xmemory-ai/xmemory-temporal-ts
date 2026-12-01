@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { MockActivityEnvironment } from '@temporalio/testing';
 import { ApplicationFailure } from '@temporalio/common';
+import { XmemoryClient } from 'xmemory';
 import {
   ACTIVITY_READ,
   ACTIVITY_WRITE,
@@ -180,8 +183,8 @@ test('no deadline fails with a typed non-retryable failure', async () => {
 
 test('structured mutations skip extraction', async () => {
   // A structured write carries its own primary keys, so the client gets the
-  // mutations verbatim and no extractionLogic: the server applies it without
-  // running the extractor, which is what makes it deterministic to retry.
+  // mutations verbatim and none of a text write's options: the server applies it
+  // without running the extractor, which is what makes it deterministic to retry.
   const fake = new FakeXmemoryInstance();
   const acts = build(fake);
   const env = liveEnv();
@@ -195,19 +198,65 @@ test('structured mutations skip extraction', async () => {
   ];
   await env.run(acts[ACTIVITY_WRITE], { text: '', structuredMutations: mutations } as never);
   const call = fake.calls[fake.calls.length - 1];
-  // Forwarded to the client unchanged.
+  // Forwarded to the client unchanged, with no text and only the call's budget beside it.
   assert.deepEqual(call.options?.structuredMutations, mutations);
-  assert.equal(call.options?.extractionLogic, undefined);
+  assert.equal(call.textOrQuery, '');
+  assert.deepEqual(Object.keys(call.options ?? {}).sort(), ['structuredMutations', 'timeoutMs']);
 });
 
-test('text write still sends extractionLogic', async () => {
-  const fake = new FakeXmemoryInstance();
-  const acts = build(fake);
-  const env = liveEnv();
-  await env.run(acts[ACTIVITY_WRITE], { text: 'Alice likes tea' });
-  const call = fake.calls[fake.calls.length - 1];
-  assert.equal(call.options?.extractionLogic, 'fast');
-  assert.equal(call.options?.structuredMutations, undefined);
+// xmemory runs every text write through one extraction pipeline, so no mode is sent,
+// whether one is configured, passed on the input, both, or neither.
+for (const [label, config, input] of [
+  ['nothing configured or passed', {}, {}],
+  ['a configured default', { defaultExtractionLogic: 'deep' }, {}],
+  ['a passed mode', {}, { extractionLogic: 'fast' }],
+  ['both', { defaultExtractionLogic: 'fast' }, { extractionLogic: 'deep' }],
+] as const) {
+  for (const activity of [ACTIVITY_WRITE, ACTIVITY_WRITE_START] as const) {
+    test(`${activity} passes no extractionLogic to the client with ${label}`, async () => {
+      const fake = new FakeXmemoryInstance();
+      const holder = new InstanceHolder();
+      holder.bind(fake);
+      const acts = createActivities(holder, { instanceId: 'inst-1', ...config });
+      await liveEnv().run(acts[activity], { text: 'Alice likes tea', ...input });
+      const call = fake.calls[fake.calls.length - 1];
+      assert.equal(call.method, activity === ACTIVITY_WRITE ? 'write' : 'writeAsync');
+      assert.equal(call.textOrQuery, 'Alice likes tea');
+      assert.ok(!('extractionLogic' in (call.options ?? {})), 'an extraction mode reached the client');
+      assert.equal(call.options?.structuredMutations, undefined);
+    });
+  }
+}
+
+test('the real client puts no extraction_logic on the wire', async () => {
+  // The tests above see what reaches the client. This one reads the request bodies
+  // the SDK builds, where an SDK that filled in a mode of its own would show it.
+  const requests: Array<{ path: string | undefined; body: unknown }> = [];
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      requests.push({ path: req.url, body: JSON.parse(raw) });
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ ids: [], items: [{ write_id: 'w1', trace_id: 't1' }], errors: [] }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const holder = new InstanceHolder();
+    holder.bind(new XmemoryClient({ apiKey: 'k', url: `http://127.0.0.1:${port}` }).instance('inst-1'));
+    const acts = createActivities(holder, { instanceId: 'inst-1', defaultExtractionLogic: 'deep' });
+    for (const activity of [ACTIVITY_WRITE, ACTIVITY_WRITE_START] as const) {
+      await liveEnv().run(acts[activity], { text: 'Alice likes tea', extractionLogic: 'fast' });
+    }
+  } finally {
+    server.close();
+  }
+  assert.deepEqual(requests, [
+    { path: '/instances/inst-1/write', body: { text: 'Alice likes tea' } },
+    { path: '/instances/inst-1/write_async', body: { text: 'Alice likes tea' } },
+  ]);
 });
 
 test('a stalled response body cannot outlive the client budget', async () => {

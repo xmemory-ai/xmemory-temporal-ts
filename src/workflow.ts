@@ -193,6 +193,7 @@ export interface WorkflowXmemoryOptions {
 }
 
 export interface WriteDurableOptions {
+  /** @deprecated Accepted and ignored: no extraction mode is sent. */
   extractionLogic?: 'fast' | 'deep';
   diffEngine?: boolean;
   structuredMutations?: readonly WriteMutation[];
@@ -250,16 +251,20 @@ export class WorkflowXmemory {
    */
   async write(
     text: string,
-    options: { extractionLogic?: 'fast' | 'deep'; diffEngine?: boolean; structuredMutations?: readonly WriteMutation[] } = {},
+    options: {
+      /** @deprecated Accepted and ignored: no extraction mode is sent. */
+      extractionLogic?: 'fast' | 'deep';
+      diffEngine?: boolean;
+      structuredMutations?: readonly WriteMutation[];
+    } = {},
   ): Promise<WriteOutput> {
     const acts = proxyActivities<ActivitySignatures>({
       startToCloseTimeout: this.opts.writeTimeout,
       ...this.totalBound(),
       retry: this.opts.writeRetry,
-      summary: this.summary('write', text, options.extractionLogic),
+      summary: this.summary('write', text),
     });
     return acts[ACTIVITY_WRITE]({
-      extractionLogic: options.extractionLogic,
       diffEngine: options.diffEngine,
       structuredMutations: options.structuredMutations,
       text,
@@ -268,24 +273,24 @@ export class WorkflowXmemory {
 
   /**
    * Enqueue a write and return its id, without waiting for it.
-   *
-   * Nothing is forced here: an omitted `extractionLogic` resolves worker-side to
-   * `XmemoryConfig.defaultExtractionLogic`. Only `writeDurable` asks for `deep`.
    */
   async writeAsyncStart(
     text: string,
-    options: { extractionLogic?: 'fast' | 'deep'; diffEngine?: boolean; structuredMutations?: readonly WriteMutation[] } = {},
+    options: {
+      /** @deprecated Accepted and ignored: no extraction mode is sent. */
+      extractionLogic?: 'fast' | 'deep';
+      diffEngine?: boolean;
+      structuredMutations?: readonly WriteMutation[];
+    } = {},
   ): Promise<WriteStartOutput> {
-    const logic = options.extractionLogic;
     const acts = proxyActivities<ActivitySignatures>({
       startToCloseTimeout: this.opts.writeStartTimeout,
       ...this.totalBound(),
       retry: this.opts.writeRetry,
-      summary: this.summary('write_start', text, logic),
+      summary: this.summary('write_start', text),
     });
     return acts[ACTIVITY_WRITE_START]({
       text,
-      extractionLogic: logic,
       diffEngine: options.diffEngine,
       structuredMutations: options.structuredMutations,
     });
@@ -327,7 +332,7 @@ export class WorkflowXmemory {
    * non-idempotent step; the extraction is observed through idempotent polls.
    *
    * `text` is required, with no default: a default made it optional in the emitted
-   * declaration, and `writeDurable()` then enqueued an empty deep write. A caller
+   * declaration, and `writeDurable()` then enqueued an empty write. A caller
    * sending only `structuredMutations` passes `''` and means it.
    */
   async writeDurable(text: string, options: WriteDurableOptions = {}): Promise<WriteStatusOutput> {
@@ -361,7 +366,6 @@ export class WorkflowXmemory {
     }
 
     const start = await this.writeAsyncStart(text, {
-      extractionLogic: options.extractionLogic ?? 'deep',
       structuredMutations: options.structuredMutations,
       diffEngine: options.diffEngine,
     });
@@ -460,8 +464,8 @@ export class WorkflowXmemory {
     return { scheduleToCloseTimeout: Math.min(msToNumber(bound), msToNumber(this.opts.totalTimeout)) };
   }
 
-  private summary(op: string, content: string, logic?: string): string {
-    const label = logic ? `xmemory ${op} (${logic})` : `xmemory ${op}`;
+  private summary(op: string, content: string): string {
+    const label = `xmemory ${op}`;
     return this.opts.includeContent ? `${label}: ${content.slice(0, 60)}` : `${label}: ${content.length} chars`;
   }
 }

@@ -35,7 +35,7 @@
   ],
   "//pin": "The @temporalio worker plugin surface is experimental; pin to the 1.20.x line (~) rather than allowing 1.x minors, so a plugin-API change cannot land unreviewed.",
   "dependencies": {
-    "xmemory": "^3.8.3"
+    "xmemory": "^3.26.0"
   },
   "devDependencies": {
     "@temporalio/activity": "~1.26.0",

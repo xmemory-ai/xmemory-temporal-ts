@@ -26,6 +26,10 @@ export interface XmemoryConfig {
    * budgets themselves belong to the workflow (`xmemoryForWorkflow`).
    */
   clientMarginMs?: number;
+  /**
+   * @deprecated Accepted and ignored: xmemory runs every text write through one
+   * extraction pipeline, so no extraction mode is sent.
+   */
   defaultExtractionLogic?: 'fast' | 'deep';
   /**
    * Log the server's `error_detail` verbatim when a write fails.

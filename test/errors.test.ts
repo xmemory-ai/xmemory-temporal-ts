@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { ApplicationFailure, defaultFailureConverter, defaultPayloadConverter } from '@temporalio/common';
 import * as errors from '../src/errors';
 import { DEFAULT_ENDPOINT, resolveApiKey, resolveEndpoint, resolveUrl } from '../src/config';
-import { XmemoryPlugin } from '../src/plugin';
+import { EXTRACTION_SETTING_IGNORED, XmemoryPlugin } from '../src/plugin';
 import { XmemoryClient } from 'xmemory';
 import { toApplicationFailure } from '../src/errors';
 import { apiError, FakeXmemoryInstance } from './fakes';
@@ -466,6 +466,39 @@ test('a plugin instance does not print its configuration', () => {
   const dumpedWithInstance = JSON.stringify(withInstance);
   assert.ok(!dumpedWithInstance.includes('xmem_SECRET'), `instance leaked into ${dumpedWithInstance}`);
   assert.equal(dumpedWithInstance, '{"name":"xmemory"}', `unexpected serialization: ${dumpedWithInstance}`);
+});
+
+test('an extraction setting that does nothing gets one deprecation warning when the plugin is built', async () => {
+  const warnings: Error[] = [];
+  const listen = (warning: Error) => warnings.push(warning);
+  process.on('warning', listen);
+  try {
+    new XmemoryPlugin({ instanceId: 'i' }, { instance: new FakeXmemoryInstance() });
+    new XmemoryPlugin(
+      { instanceId: 'i', defaultExtractionLogic: 'deep' },
+      { instance: new FakeXmemoryInstance(), autoCapture: { project: () => 'x', extractionLogic: 'fast' } },
+    );
+    new XmemoryPlugin({ instanceId: 'i' }, { autoCapture: { project: () => 'x', extractionLogic: 'deep' } });
+    // A warning is emitted on the next tick.
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    process.off('warning', listen);
+  }
+  const ours = warnings.filter((w) => (w as Error & { code?: string }).code === EXTRACTION_SETTING_IGNORED);
+  assert.deepEqual(
+    ours.map((w) => [w.name, w.message]),
+    [
+      [
+        'DeprecationWarning',
+        'xmemory plugin ignores defaultExtractionLogic and autoCapture.extractionLogic: no extraction mode is sent, ' +
+          'so leave it out of the config.',
+      ],
+      [
+        'DeprecationWarning',
+        'xmemory plugin ignores autoCapture.extractionLogic: no extraction mode is sent, so leave it out of the config.',
+      ],
+    ],
+  );
 });
 
 test('a rejected endpoint reveals neither the value nor the host', () => {

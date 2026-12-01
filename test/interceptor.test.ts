@@ -55,6 +55,16 @@ test('projection captures the activity result', async () => {
   assert.match(writes[0].textOrQuery, /handled: the user said hello/);
 });
 
+for (const extractionLogic of [undefined, 'deep'] as const) {
+  test(`capture passes no extractionLogic to the client with ${extractionLogic ?? 'none'} configured`, async () => {
+    const fake = new FakeXmemoryInstance();
+    await run(fake, { project: () => 'remember', ...(extractionLogic ? { extractionLogic } : {}) });
+    const writes = fake.calls.filter((c) => c.method === 'writeAsync');
+    assert.equal(writes.length, 1);
+    assert.ok(!('extractionLogic' in (writes[0].options ?? {})), 'an extraction mode reached the client');
+  });
+}
+
 test('projection returning undefined skips capture', async () => {
   const fake = new FakeXmemoryInstance();
   await run(fake, { project: () => undefined });
