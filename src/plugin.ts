@@ -19,6 +19,25 @@ import { type AutoCaptureConfig, createAutoCaptureInterceptor } from './intercep
 
 export const PLUGIN_NAME = 'xmemory';
 
+/** The `code` of the warning a Worker gets for an extraction setting that does nothing. */
+export const EXTRACTION_SETTING_IGNORED = 'XMEMORY_EXTRACTION_SETTING_IGNORED';
+
+/**
+ * One deprecation warning, when the plugin is built, naming the extraction settings the
+ * config still carries: they type-check and do nothing, since no extraction mode is sent.
+ */
+function warnIgnoredExtractionSettings(config: XmemoryConfig, autoCapture: AutoCaptureConfig | undefined): void {
+  const ignored = [
+    ...(config.defaultExtractionLogic !== undefined ? ['defaultExtractionLogic'] : []),
+    ...(autoCapture?.extractionLogic !== undefined ? ['autoCapture.extractionLogic'] : []),
+  ];
+  if (ignored.length === 0) return;
+  process.emitWarning(
+    `xmemory plugin ignores ${ignored.join(' and ')}: no extraction mode is sent, so leave it out of the config.`,
+    { type: 'DeprecationWarning', code: EXTRACTION_SETTING_IGNORED },
+  );
+}
+
 export interface XmemoryPluginOptions {
   /** Provide the API key in-process instead of via the env var. */
   apiKey?: string;
@@ -49,6 +68,7 @@ export class XmemoryPlugin implements WorkerPlugin {
     const { apiKey, ...rest } = options;
     this.#apiKey = apiKey;
     this.#options = rest;
+    warnIgnoredExtractionSettings(config, rest.autoCapture);
   }
 
   /** The in-process key, if one was supplied. Never serialized with the plugin. */

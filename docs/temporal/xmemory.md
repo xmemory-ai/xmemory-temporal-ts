@@ -104,7 +104,7 @@ All memory I/O runs in Activities, so the Workflow stays deterministic and repla
 
 ## Write durably
 
-A deep xmemory extraction can take minutes. `writeDurable` enqueues the write and then polls its status from the Workflow, so the wait is a Temporal timer in server-side history rather than a blocked Activity slot. Redeploy your Worker fleet mid-write and nothing is lost — the poll loop resumes on the new worker and completes.
+An xmemory extraction can take minutes. `writeDurable` enqueues the write and then polls its status from the Workflow, so the wait is a Temporal timer in server-side history rather than a blocked Activity slot. Redeploy your Worker fleet mid-write and nothing is lost — the poll loop resumes on the new worker and completes.
 
 ```ts
 const status = await mem.writeDurable(text, { maxWaitMs: 15 * 60_000 });

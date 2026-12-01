@@ -25,7 +25,7 @@ out of anything that decides what to do next.
 - **Memory as Activities.** `read`, `write`, `writeAsyncStart` + `writeStatus` run as
   Activities (all I/O stays out of workflow code, so workflows replay
   deterministically).
-- **A durable deep write.** `writeDurable(text)` enqueues a write and polls it to
+- **A durable write.** `writeDurable(text)` enqueues a write and polls it to
   completion from the workflow, so a multi-minute extraction survives worker
   restarts — the poll state lives in workflow history, not a worker process.
 - **A near-zero-diff migration.** The workflow-side handle mirrors the plain
@@ -128,7 +128,7 @@ short to fit a call and a margin, and which side fires first is then a coin toss
 
 ```ts
 const mem = xmemoryForWorkflow({
-  readTimeout: '60s',      // a deep read on a large instance
+  readTimeout: '60s',      // a long read on a large instance
   writeTimeout: '5m',
 });
 ```
@@ -155,7 +155,7 @@ not have happened*, and reconcile with a read if it matters.
 
 ## Durable writes
 
-`writeDurable(text)` enqueues a deep write and polls it to completion from the
+`writeDurable(text)` enqueues a write and polls it to completion from the
 workflow, so the wait is a Temporal timer in server-side history rather than a
 blocked activity slot. Redeploy the worker fleet mid-write and nothing is lost:
 the poll loop resumes on the new worker and completes.

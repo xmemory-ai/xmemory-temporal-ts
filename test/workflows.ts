@@ -17,6 +17,14 @@ export async function writeWorkflow(text: string): Promise<string> {
   return (await mem.write(text)).writeId;
 }
 
+/** Every write path, each passed a deprecated extraction mode. */
+export async function extractionLogicWriteWorkflow(text: string): Promise<string> {
+  const mem = xmemoryForWorkflow();
+  await mem.write(text, { extractionLogic: 'deep' });
+  await mem.writeAsyncStart(text, { extractionLogic: 'fast' });
+  return (await mem.writeDurable(text, { extractionLogic: 'fast', pollIntervalMs: 1_000 })).writeStatus;
+}
+
 // The opt-in retry path (for deterministic-PK schemas).
 export async function optInRetryWriteWorkflow(text: string): Promise<string> {
   const mem = xmemoryForWorkflow({ writeRetryPolicy: { initialInterval: '1s', maximumAttempts: 3 } });

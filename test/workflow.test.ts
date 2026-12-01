@@ -35,6 +35,7 @@ import {
   readThenWriteWorkflow,
   readWorkflow,
   optInRetryWriteWorkflow,
+  extractionLogicWriteWorkflow,
   writeWorkflow,
 } from './workflows';
 
@@ -88,6 +89,34 @@ test('write round-trips through an activity', async () => {
   );
   assert.equal(writeId, 'w1');
   assert.equal(fake.count('write'), 1);
+});
+
+test('no write path passes an extraction mode to the client, even when one is configured and passed', async () => {
+  const fake = new FakeXmemoryInstance();
+  const w = await Worker.create({
+    connection: env.nativeConnection,
+    taskQueue: TASK_QUEUE,
+    workflowsPath: WORKFLOWS_PATH,
+    plugins: [new XmemoryPlugin({ instanceId: 'inst-1', defaultExtractionLogic: 'deep' }, { instance: fake })],
+  });
+  const handle = await env.client.workflow.start(extractionLogicWriteWorkflow, {
+    taskQueue: TASK_QUEUE,
+    workflowId: `wf-${Date.now()}-xl`,
+    args: ['remember'],
+  });
+  assert.equal(await w.runUntil(handle.result()), 'completed');
+  const writes = fake.calls.filter((c) => c.method === 'write' || c.method === 'writeAsync');
+  assert.equal(writes.length, 3);
+  for (const call of writes) {
+    assert.ok(!('extractionLogic' in (call.options ?? {})), `${call.method} received an extraction mode`);
+  }
+  // Nor is one recorded in the scheduled Activity inputs.
+  const history = await handle.fetchHistory();
+  for (const e of history.events ?? []) {
+    for (const payload of e.activityTaskScheduledEventAttributes?.input?.payloads ?? []) {
+      assert.doesNotMatch(Buffer.from(payload.data ?? []).toString('utf8'), /extractionLogic/);
+    }
+  }
 });
 
 test('write is at-most-once by default', async () => {

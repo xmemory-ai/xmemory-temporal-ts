@@ -33,6 +33,10 @@ export interface AutoCaptureConfig {
   project: (activityName: string, result: unknown) => string | undefined | null;
   /** Fraction of eligible activities to capture, in [0, 1]. Defaults to 1. */
   sampleRate?: number;
+  /**
+   * @deprecated Accepted and ignored: xmemory runs every text write through one
+   * extraction pipeline, so no extraction mode is sent.
+   */
   extractionLogic?: 'fast' | 'deep';
   /**
    * Ceiling (ms) a capture may add to the wrapped activity. Lowered further when
@@ -63,7 +67,6 @@ export function createAutoCaptureInterceptor(
   autoCapture: AutoCaptureConfig,
 ): ActivityInboundCallsInterceptor {
   const sampleRate = autoCapture.sampleRate ?? 1;
-  const extractionLogic = autoCapture.extractionLogic ?? 'fast';
   const ceilingMs = autoCapture.captureTimeoutMs ?? 5000;
   const marginMs = config.clientMarginMs ?? DEFAULT_CLIENT_MARGIN_MS;
 
@@ -105,7 +108,7 @@ export function createAutoCaptureInterceptor(
     // Enqueue, not a full write: waiting for extraction would add its latency to
     // the activity's budget. Two bounds because `timeoutMs` stops at headers and
     // `withDeadline` caps the total.
-    await withDeadline(holder.get().writeAsync(text, { extractionLogic, timeoutMs: enqueueMs }), enqueueMs);
+    await withDeadline(holder.get().writeAsync(text, { timeoutMs: enqueueMs }), enqueueMs);
   }
 
   /**
