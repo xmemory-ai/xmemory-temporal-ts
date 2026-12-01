@@ -5,6 +5,9 @@ name: publish
 # package-lock.json) in a PR first. Once npm has the package, the commit is tagged
 # v<version> and a GitHub Release is created with generated notes.
 #
+# Before running it, check that api.xmemory.ai runs any server release the README's
+# Install section says this version needs: a published version cannot be replaced.
+#
 # Four jobs, each holding as little as it needs:
 #
 # * `pack` builds the artifact that will be published, from a `--ignore-scripts`
