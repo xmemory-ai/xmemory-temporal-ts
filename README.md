@@ -48,6 +48,13 @@ npm install @xmemory/temporal
 
 Requires Node.js 22.12+ and `@temporalio/*` 1.20.
 
+**Extraction settings** (1.2.0). The plugin sends no extraction mode. `defaultExtractionLogic`,
+`autoCapture.extractionLogic` and the `extractionLogic` write options are accepted and ignored,
+and a Worker whose config sets either of the first two gets a deprecation warning when the
+plugin is built. 1.2.0 needs an xmemory API that extracts every text write the same way,
+whatever the request says, as api.xmemory.ai does since 30 November 2026. An older
+self-hosted API runs its own default extraction for a write that names none.
+
 Two things to know if you type-check with `skipLibCheck: false`:
 
 - Add `@types/ms` to your own devDependencies. `@temporalio/common` references
