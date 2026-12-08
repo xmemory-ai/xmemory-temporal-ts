@@ -310,6 +310,15 @@ Plus three raised by the durable write loop (`writeDurable`), from a polled
 | the queued write id was `not_found` | `XmemoryWriteNotFound` |
 | polling exceeded `maxWait` | `XmemoryWriteTimeout` |
 
+A write that leaves out a key field, or a required field that has no default, or
+that clears one, is refused whole and stores nothing; only a bulk update in a text
+write that would clear a required field is declined on its own and reported, while
+the rest of the write goes on. `write` raises `XmemoryBadRequest` for a refused
+write. A durable write raises `XmemoryBadRequest` as it starts for most structured
+writes, and `XmemoryWriteFailed` once its status reports the refusal, for a text
+write or a structured write whose clear a later change in it might settle. The same
+write is refused again however often it is sent, so neither type is retried.
+
 An unrecognized error code never raises and keeps its own type — a stricter client
 that crashed on a newer server's code would break during rolling deploys. Whether it
 is retried comes from the HTTP status rather than the code: 5xx, 408, 429 and a
