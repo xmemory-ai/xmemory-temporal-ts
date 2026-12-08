@@ -139,7 +139,19 @@ xmemory errors become `ApplicationFailure`s with stable `type` strings you can m
 
 The durable-write loop adds `XmemoryWriteFailed`, `XmemoryWriteNotFound`, and `XmemoryWriteTimeout`, all non-retryable.
 
-A write that leaves out a key field, or a required field that has no default, or that clears one, is refused whole and stores nothing; only a bulk update in a text write that would clear a required field is declined on its own and reported, while the rest of the write goes on. `write` raises `XmemoryBadRequest` for a refused write. A durable write raises `XmemoryBadRequest` as it starts for most structured writes, and `XmemoryWriteFailed` once its status reports the refusal, for a text write or a structured write whose clear a later change in it might settle. The same write is refused again however often it is sent, so neither type is retried.
+A write is refused whole and stores nothing when a record it names leaves out part of its key, a record it creates
+is left without a required field that has no default once the write's changes are applied, or a change in it would
+clear a required field. An update may leave a required field out; only clearing one is refused. Only a bulk update in
+a text write that would clear a required field is declined on its own and reported, while the rest of the write goes
+on.
+
+In Workflow code, a refusal from `await mem.write(...)`, or from `writeDurable` as it starts, arrives as an
+`ActivityFailure` whose `cause` is an `ApplicationFailure` with `type === 'XmemoryBadRequest'`: catch `ActivityFailure`
+and read its `cause`. A durable write is refused as it starts for most structured writes. For a text write, or a
+structured write whose clear a later change in it might settle, the refusal comes from the polled status instead:
+`writeDurable` throws an `ApplicationFailure` with `type === 'XmemoryWriteFailed'` directly in the Workflow. Both are
+non-retryable, so Temporal does not retry them in this execution: fix the refused input before sending it again (a
+text write sent again is extracted again, and may come out differently).
 
 When the language-model provider behind xmemory refuses the service's own credentials, account or endpoint, a write fails with `SERVICE_UNAVAILABLE` (`XmemoryServerError`, retryable), not a final `INVALID_INPUT`: nothing in your input can fix it, and the write succeeds once the service is reconfigured. A durable write that fails this way still raises `XmemoryWriteFailed`.
 
