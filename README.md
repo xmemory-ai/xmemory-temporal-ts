@@ -48,6 +48,13 @@ npm install @xmemory/temporal
 
 Requires Node.js 22.12+ and `@temporalio/*` 1.26 or 1.27 (`~1.26.0 || ~1.27.0`).
 
+Temporal's SDK packages must all be at one exact version, and npm installs any peer you do not list at the newest
+version the range allows. So on 1.26, list all five at the same version:
+
+```bash
+npm install @xmemory/temporal @temporalio/activity@1.26.0 @temporalio/client@1.26.0 @temporalio/common@1.26.0 @temporalio/worker@1.26.0 @temporalio/workflow@1.26.0
+```
+
 **Extraction settings** (1.2.0). The plugin sends no extraction mode. `defaultExtractionLogic`,
 `autoCapture.extractionLogic` and the `extractionLogic` write options are accepted and ignored,
 and a Worker whose config sets either of the first two gets a deprecation warning when the
