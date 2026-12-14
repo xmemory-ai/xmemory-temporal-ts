@@ -46,7 +46,7 @@ out of anything that decides what to do next.
 npm install @xmemory/temporal
 ```
 
-Requires Node.js 22.12+ and `@temporalio/*` 1.20.
+Requires Node.js 22.12+ and `@temporalio/*` 1.26 or 1.27 (`~1.26.0 || ~1.27.0`).
 
 **Extraction settings** (1.2.0). The plugin sends no extraction mode. `defaultExtractionLogic`,
 `autoCapture.extractionLogic` and the `extractionLogic` write options are accepted and ignored,
