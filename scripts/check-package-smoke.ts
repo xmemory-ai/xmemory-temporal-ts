@@ -15,10 +15,9 @@ import { join, resolve } from 'node:path';
  * and a broken one is invisible from the other side.
  *
  * Several consumers: one that lets npm pick the newest `@temporalio/*` peers, and one
- * per supported minor that pins every peer to the version its range starts at
- * (`~1.26.0 || ~1.27.0`: 1.26.0, then 1.27.0). Without the pinned ones, narrowing a
- * peer range to the newest minor passed every check while a consumer on the older
- * one got `ERESOLVE`.
+ * per supported SDK minor that pins every peer to that minor's first release
+ * (`SUPPORTED_SDK_VERSIONS`). Without the pinned ones, narrowing a peer range to the
+ * newest minor passed every check while a consumer on the older one got `ERESOLVE`.
  */
 const CJS = `
 const assert = require('node:assert/strict');
@@ -39,18 +38,13 @@ assert.equal(new pkg.XmemoryPlugin({ instanceId: 'inst-1' }).name, 'xmemory');
 console.log('  import("@xmemory/temporal"): ok');
 `;
 
-/** The version each alternative of the peer ranges starts at, lowest first. */
-function peerFloors(ranges: string[]): string[] {
-  const floors = new Set<string>();
-  for (const range of ranges) {
-    for (const part of range.split('||')) {
-      const match = /^[~^]?(\d+\.\d+\.\d+)$/.exec(part.trim());
-      if (!match) throw new Error(`no floor version in the peer range "${range}"`);
-      floors.add(match[1]);
-    }
-  }
-  return [...floors].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-}
+/**
+ * The `@temporalio/*` versions this package supports, one per minor, as the README
+ * states them. A fixed list on purpose, apart from the peer ranges under test: read
+ * from those ranges, an update narrowing all five together also dropped the consumer
+ * that would have caught it.
+ */
+const SUPPORTED_SDK_VERSIONS = ['1.26.0', '1.27.0'];
 
 async function main(): Promise<void> {
   const root = process.cwd();
@@ -74,7 +68,7 @@ async function main(): Promise<void> {
     const temporal = Object.entries(manifest.peerDependencies ?? {}).filter(([name]) => name.startsWith('@temporalio/'));
     const consumers = [
       { label: 'the newest matching @temporalio/* peers', pins: {} },
-      ...peerFloors(temporal.map(([, range]) => range)).map((version) => ({
+      ...SUPPORTED_SDK_VERSIONS.map((version) => ({
         label: `every @temporalio/* peer pinned to ${version}`,
         pins: Object.fromEntries(temporal.map(([name]) => [name, version])),
       })),
