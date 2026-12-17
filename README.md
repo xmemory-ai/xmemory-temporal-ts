@@ -64,6 +64,18 @@ plugin is built. 1.2.0 needs an xmemory API that extracts every text write the s
 whatever the request says, as api.xmemory.ai does since 30 November 2026. An older
 self-hosted API runs its own default extraction for a write that names none.
 
+**When and where a write was said** (1.3.0). `write`, `writeAsyncStart` and `writeDurable` take a
+`writeContext` option holding `referenceDate` (`YYYY-MM-DD`), `locale` (a language and region tag
+such as `de-DE`) and `timezone` (an IANA zone such as `Europe/Berlin`), and hand each to the client
+only when given and not empty, for a text or a structured write alike; nothing outside
+`writeContext` is read for them. The API accepts a fixed set of locale tags: a bare language such
+as `en`, or a tag outside that set, is refused before anything is written, and the write fails
+without a retry. The locale and the zone read only the values the write gives to a field that
+declares a matching `format`, never a stored one. `referenceDate` reads a text write only, as
+structured mutations give their dates in full, and the zone also dates a text write that names no
+`referenceDate`. 1.3.0 needs `xmemory` 4.2.0 or later, and an xmemory API that predates `locale`
+and `timezone` refuses a write that names them.
+
 Two things to know if you type-check with `skipLibCheck: false`:
 
 - Add `@types/ms` to your own devDependencies. `@temporalio/common` references

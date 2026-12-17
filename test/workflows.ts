@@ -144,3 +144,22 @@ export async function oversizedStatusTimeoutWorkflow(timeoutMs: number): Promise
   const mem = xmemoryForWorkflow({ writeStatusTimeout: timeoutMs });
   return (await mem.writeDurable('remember', { maxWaitMs: 60_000 })).writeStatus;
 }
+
+/**
+ * Every write path, each saying when and where the write was said, then a write naming none, then each path given
+ * settings that hold the same keys beside `writeContext`, as an options object shared between calls might.
+ */
+export async function whenAndWhereWriteWorkflow(text: string): Promise<string> {
+  const mem = xmemoryForWorkflow();
+  const said = { referenceDate: '2026-03-04', locale: 'de-DE', timezone: 'Europe/Berlin' };
+  await mem.write(text, { writeContext: said });
+  await mem.writeAsyncStart(text, { writeContext: said });
+  const out = await mem.writeDurable(text, { writeContext: said, pollIntervalMs: 1_000 });
+  await mem.write(text);
+  // Shared settings hold an option of each call (`diffEngine`), as a type checker requires of an options object.
+  const shared = { ...said, diffEngine: true, pollIntervalMs: 1_000 };
+  await mem.write(text, shared);
+  await mem.writeAsyncStart(text, shared);
+  await mem.writeDurable(text, shared);
+  return out.writeStatus;
+}

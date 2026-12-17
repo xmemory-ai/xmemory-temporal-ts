@@ -19,6 +19,7 @@ import {
   projectWriteStatus,
   type ReadInput,
   type ReadOutput,
+  type WriteContext,
   type WriteInput,
   type WriteMutation,
   type WriteOutput,
@@ -66,6 +67,23 @@ export interface XmemoryActivities {
   [ACTIVITY_WRITE]: (input: WriteInput) => Promise<WriteOutput>;
   [ACTIVITY_WRITE_START]: (input: WriteInput) => Promise<WriteStartOutput>;
   [ACTIVITY_WRITE_STATUS]: (input: WriteStatusInput) => Promise<WriteStatusOutput>;
+}
+
+/**
+ * The client's `writeContext` option, from the input's `writeContext` alone: each
+ * of the three only when set and not empty, and no option at all when none is,
+ * so a write naming none of them hands the client the options it handed it
+ * before.
+ */
+function writeContext(input: WriteInput): { writeContext?: WriteContext } {
+  const given = (value: string | undefined): value is string => value != null && value !== '';
+  const said = input.writeContext;
+  const context: WriteContext = {
+    ...(given(said?.referenceDate) ? { referenceDate: said.referenceDate } : {}),
+    ...(given(said?.locale) ? { locale: said.locale } : {}),
+    ...(given(said?.timezone) ? { timezone: said.timezone } : {}),
+  };
+  return Object.keys(context).length > 0 ? { writeContext: context } : {};
 }
 
 /**
@@ -141,6 +159,7 @@ export function createActivities(holder: InstanceHolder, config: XmemoryConfig):
   // `config.defaultExtractionLogic` are accepted and ignored.
   const writeOptions = (input: WriteInput, timeoutMs: number) => ({
     ...(input.diffEngine !== undefined ? { diffEngine: input.diffEngine } : {}),
+    ...writeContext(input),
     timeoutMs,
   });
 
@@ -171,11 +190,12 @@ export function createActivities(holder: InstanceHolder, config: XmemoryConfig):
       const payload = requireWritePayload(input);
       try {
         // A structured write carries its own keys, so the server applies it without
-        // running the extractor; text is moot.
+        // running the extractor; text is moot. When and where it was said still
+        // reads the values it gives.
         const result = await withDeadline(
           typeof payload === 'string'
             ? instance.write(payload, writeOptions(input, ms))
-            : instance.write(payload, { timeoutMs: ms }),
+            : instance.write(payload, { ...writeContext(input), timeoutMs: ms }),
           ms,
         );
         return projectWrite(result);
@@ -193,7 +213,7 @@ export function createActivities(holder: InstanceHolder, config: XmemoryConfig):
           await withDeadline(
             typeof payload === 'string'
               ? instance.writeAsync(payload, writeOptions(input, ms))
-              : instance.writeAsync(payload, { timeoutMs: ms }),
+              : instance.writeAsync(payload, { ...writeContext(input), timeoutMs: ms }),
             ms,
           ),
         );

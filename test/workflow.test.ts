@@ -36,6 +36,7 @@ import {
   readWorkflow,
   optInRetryWriteWorkflow,
   extractionLogicWriteWorkflow,
+  whenAndWhereWriteWorkflow,
   writeWorkflow,
 } from './workflows';
 
@@ -637,4 +638,32 @@ test('an unusable durable status timeout is rejected before the enqueue', async 
     );
     assert.equal(fake.count('writeAsync'), 0, `${what} enqueued a write`);
   }
+});
+
+test('every write path hands xmemory when and where the write was said', async () => {
+  const fake = new FakeXmemoryInstance();
+  const w = await worker(fake);
+  const handle = await env.client.workflow.start(whenAndWhereWriteWorkflow, {
+    taskQueue: TASK_QUEUE,
+    workflowId: `wf-${Date.now()}-ww`,
+    args: ['remember'],
+  });
+  assert.equal(await w.runUntil(handle.result()), 'completed');
+  const said = { referenceDate: '2026-03-04', locale: 'de-DE', timezone: 'Europe/Berlin' };
+  // What each call handed the client of when and where: its writeContext, and any of the three beside it.
+  const writes = fake.calls
+    .filter((c) => c.method === 'write' || c.method === 'writeAsync')
+    .map((c) => [
+      c.method,
+      Object.fromEntries(Object.entries(c.options ?? {}).filter(([name]) => name === 'writeContext' || name in said)),
+    ]);
+  assert.deepEqual(writes, [
+    ['write', { writeContext: said }],
+    ['writeAsync', { writeContext: said }],
+    ['writeAsync', { writeContext: said }],
+    ['write', {}],
+    ['write', {}],
+    ['writeAsync', {}],
+    ['writeAsync', {}],
+  ]);
 });
