@@ -549,3 +549,79 @@ test('structuredMutations that is not a list never reaches the client', async ()
     }
   }
 });
+
+const WHEN_AND_WHERE = { referenceDate: '2026-03-04', locale: 'de-DE', timezone: 'Europe/Berlin' };
+
+for (const activity of [ACTIVITY_WRITE, ACTIVITY_WRITE_START] as const) {
+  for (const [label, body] of [
+    ['text', { text: 'Alice likes tea' }],
+    ['structured', { text: '', structuredMutations: [{ object_mutation: { object_type: 'Customer' } }] }],
+  ] as const) {
+    test(`${activity} hands the client when and where a ${label} write was said`, async () => {
+      const fake = new FakeXmemoryInstance();
+      await liveEnv().run(build(fake)[activity], { ...body, writeContext: WHEN_AND_WHERE } as never);
+      const options = fake.calls[fake.calls.length - 1].options ?? {};
+      assert.deepEqual(options.writeContext, WHEN_AND_WHERE);
+    });
+
+    test(`${activity} reads when and where only from writeContext, for a ${label} write`, async () => {
+      const fake = new FakeXmemoryInstance();
+      await liveEnv().run(build(fake)[activity], { ...body, ...WHEN_AND_WHERE } as never);
+      const options = fake.calls[fake.calls.length - 1].options ?? {};
+      for (const name of ['writeContext', 'referenceDate', 'locale', 'timezone']) {
+        assert.ok(!(name in options), `${name} reached the client from outside writeContext`);
+      }
+    });
+  }
+
+  test(`${activity} sends only what a write names of when and where`, async () => {
+    const fake = new FakeXmemoryInstance();
+    await liveEnv().run(build(fake)[activity], { text: 'Alice likes tea', writeContext: { locale: 'en-GB' } });
+    const options = fake.calls[fake.calls.length - 1].options ?? {};
+    assert.deepEqual(options.writeContext, { locale: 'en-GB' });
+  });
+
+  for (const [label, body] of [
+    ['text', { text: 'Alice likes tea' }],
+    ['structured', { text: '', structuredMutations: [{ object_mutation: { object_type: 'Customer' } }] }],
+  ] as const) {
+    test(`${activity} sends none of when and where for a ${label} write naming them empty`, async () => {
+      const fake = new FakeXmemoryInstance();
+      const empty = { referenceDate: '', locale: '', timezone: '' };
+      await liveEnv().run(build(fake)[activity], { ...body, writeContext: empty } as never);
+      const options = fake.calls[fake.calls.length - 1].options ?? {};
+      assert.ok(!('writeContext' in options), 'an empty write context reached the client');
+    });
+  }
+}
+
+test('the real client puts when and where on the wire, and nothing for a write naming none', async () => {
+  // The request bodies the SDK builds from what the activities hand it.
+  const bodies: unknown[] = [];
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      bodies.push(JSON.parse(raw));
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ ids: [], items: [{ write_id: 'w1', trace_id: 't1' }], errors: [] }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const holder = new InstanceHolder();
+    holder.bind(new XmemoryClient({ apiKey: 'k', url: `http://127.0.0.1:${port}` }).instance('inst-1'));
+    const acts = createActivities(holder, { instanceId: 'inst-1' });
+    for (const activity of [ACTIVITY_WRITE, ACTIVITY_WRITE_START] as const) {
+      await liveEnv().run(acts[activity], { text: 'Alice likes tea', writeContext: WHEN_AND_WHERE });
+    }
+    await liveEnv().run(acts[ACTIVITY_WRITE], { text: 'Alice likes tea' });
+    // Given beside writeContext, as a shared settings object might hold them, they reach no wire.
+    await liveEnv().run(acts[ACTIVITY_WRITE], { text: 'Alice likes tea', ...WHEN_AND_WHERE } as never);
+  } finally {
+    server.close();
+  }
+  const said = { text: 'Alice likes tea', reference_date: '2026-03-04', locale: 'de-DE', timezone: 'Europe/Berlin' };
+  assert.deepEqual(bodies, [said, said, { text: 'Alice likes tea' }, { text: 'Alice likes tea' }]);
+});

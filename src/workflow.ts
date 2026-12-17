@@ -36,6 +36,7 @@ import type {
   WriteMutation,
   ReadScope,
   ReadOutput,
+  WriteContext,
   WriteInput,
   WriteOutput,
   WriteStartOutput,
@@ -197,6 +198,8 @@ export interface WriteDurableOptions {
   extractionLogic?: 'fast' | 'deep';
   diffEngine?: boolean;
   structuredMutations?: readonly WriteMutation[];
+  /** When and where the write was said, as for `write`. */
+  writeContext?: WriteContext;
   pollIntervalMs?: number;
   maxPollIntervalMs?: number;
   maxWaitMs?: number;
@@ -248,6 +251,10 @@ export class WorkflowXmemory {
    * Structured mutations skip extraction, so an update or delete addressed by a
    * primary key is safe to retry. A create without one is not: the server assigns
    * the key, so a lost response plus a retry inserts the record twice.
+   *
+   * `writeContext` — `{ referenceDate, locale, timezone }` — says when and where
+   * the write was said, for either input; each is sent only when given and not
+   * empty, and nothing outside `writeContext` is read for them.
    */
   async write(
     text: string,
@@ -256,6 +263,7 @@ export class WorkflowXmemory {
       extractionLogic?: 'fast' | 'deep';
       diffEngine?: boolean;
       structuredMutations?: readonly WriteMutation[];
+      writeContext?: WriteContext;
     } = {},
   ): Promise<WriteOutput> {
     const acts = proxyActivities<ActivitySignatures>({
@@ -267,12 +275,14 @@ export class WorkflowXmemory {
     return acts[ACTIVITY_WRITE]({
       diffEngine: options.diffEngine,
       structuredMutations: options.structuredMutations,
+      writeContext: options.writeContext,
       text,
     });
   }
 
   /**
-   * Enqueue a write and return its id, without waiting for it.
+   * Enqueue a write and return its id, without waiting for it. `writeContext` is
+   * as for `write`.
    */
   async writeAsyncStart(
     text: string,
@@ -281,6 +291,7 @@ export class WorkflowXmemory {
       extractionLogic?: 'fast' | 'deep';
       diffEngine?: boolean;
       structuredMutations?: readonly WriteMutation[];
+      writeContext?: WriteContext;
     } = {},
   ): Promise<WriteStartOutput> {
     const acts = proxyActivities<ActivitySignatures>({
@@ -293,6 +304,7 @@ export class WorkflowXmemory {
       text,
       diffEngine: options.diffEngine,
       structuredMutations: options.structuredMutations,
+      writeContext: options.writeContext,
     });
   }
 
@@ -368,6 +380,7 @@ export class WorkflowXmemory {
     const start = await this.writeAsyncStart(text, {
       structuredMutations: options.structuredMutations,
       diffEngine: options.diffEngine,
+      writeContext: options.writeContext,
     });
     // `Date.now()` is workflow time inside a Temporal workflow, so this is
     // replay-safe.
@@ -548,6 +561,7 @@ export type {
   RelationsScope,
   ScopeObject,
   SubAnswer,
+  WriteContext,
   WriteMutation,
   WriteOutput,
   WriteStartOutput,
