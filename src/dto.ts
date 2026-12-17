@@ -69,7 +69,12 @@ export interface WriteContext {
    * `timezone`, else in UTC.
    */
   referenceDate?: string;
-  /** The locale the text was written in, a BCP 47 tag such as `de-DE`. */
+  /**
+   * The locale the text was written in, a language and region tag the API
+   * accepts, such as `de-DE` or `en-GB`. A bare language such as `en`, or a tag
+   * outside the API's set, is refused before anything is written, and the
+   * write fails without a retry.
+   */
   locale?: string;
   /**
    * The time zone the text's times are in, an IANA name such as `Europe/Berlin`.
