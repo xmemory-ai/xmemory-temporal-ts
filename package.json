@@ -1,6 +1,6 @@
 {
   "name": "@xmemory/temporal",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Temporal plugin for xmemory \u2014 durable agent memory as Temporal Activities",
   "license": "MIT",
   "repository": {
@@ -35,7 +35,7 @@
   ],
   "//pin": "The @temporalio worker plugin surface is experimental; pin to the 1.20.x line (~) rather than allowing 1.x minors, so a plugin-API change cannot land unreviewed.",
   "dependencies": {
-    "xmemory": "^3.26.0"
+    "xmemory": "^4.2.0"
   },
   "devDependencies": {
     "@temporalio/activity": "~1.28.0",
